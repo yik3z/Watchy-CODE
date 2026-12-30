@@ -27,7 +27,7 @@
 #define TS_INTERRUPT_PIN    GPIO_NUM_34
 #define CHARGING_SENSE_PIN  GPIO_NUM_35
 #define VIB_MOTOR_PIN 13
-#define MENU_BTN_PIN 2
+#define MENU_BTN_PIN 26
 #define BACK_BTN_PIN 25
 #define UP_BTN_PIN 32
 #define DOWN_BTN_PIN 4
