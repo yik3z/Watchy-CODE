@@ -2,6 +2,13 @@
 
 ![Watchy](https://watchy.sqfmi.com/img/watchy_render.png)
 
+# To Do
+- update time sync to include daylight saving when required
+- fix google calendar API
+- add documentation on pinouts (enameled wires especially)
+- add documentation on usage (touchscreen swipes, etc)
+- sync github readme with notion documentation
+
 # Features (Working, at least -ish)
 
 ### UI
