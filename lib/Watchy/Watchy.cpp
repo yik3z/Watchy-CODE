@@ -1,4 +1,6 @@
 #include "Watchy.h"
+#include <time.h>
+#include <stdlib.h>
 
 DS3232RTC Watchy::RTC(false); 
 GxEPD2_BW<GxEPD2_154_D67, GxEPD2_154_D67::HEIGHT> Watchy::display(GxEPD2_154_D67(CS, DC, RESET, BUSY));
@@ -83,6 +85,13 @@ void Watchy::init(String datetime){
     #endif
     #endif //DEBUG
 
+    if(setenv("TZ", TIME_ZONE, 1) != 0){
+      #ifdef DEBUG
+      Serial.println("Failed to configure timezone");
+      #endif
+    }
+    tzset();
+
     Wire.begin(SDA, SCL); //init i2c
 
     if(wakeupBit & TS_INT_PIN_MASK){
@@ -125,7 +134,7 @@ void Watchy::init(String datetime){
       case ESP_SLEEP_WAKEUP_EXT0: //RTC Alarm
         RTC.alarm(ALARM_2); //resets the alarm flag in the RTC
         if(runningApp == watchFaceState){
-          RTC.read(currentTime);
+          _readLocalTime();
           showWatchFace(true); //partial updates on tick
         }
       case ESP_SLEEP_WAKEUP_EXT1: //button Press
@@ -143,7 +152,7 @@ void Watchy::init(String datetime){
     {
       case ESP_SLEEP_WAKEUP_EXT0: //RTC Alarm
         RTC.alarm(ALARM_2); //resets the alarm flag in the RTC
-        RTC.read(currentTime);
+        _readLocalTime();
         #ifdef NIGHT_HOURLY_TIME_UPDATE
         if((hourlyTimeUpdate == 0) && (currentTime.Hour >= NIGHT_HOURS_START) && (currentTime.Hour < NIGHT_HOURS_END)){  //set to update every hour from NIGHT_HOURS_START onwards //
           RTC.setAlarm(ALM2_MATCH_MINUTES, 0, 0, 0, 0);   //set RTC alarm to hourly (0th minute of the hour)
@@ -174,8 +183,8 @@ void Watchy::init(String datetime){
             internetSyncCounter++;
             bool chargingSyncNTP = false;
             if(chargingFlag == acPower || chargingBatt){  // sync NTP if charging
-              tmElements_t lastNtpSync_elements;          // get convert last NTP sync time to check if it's been a while alr
-              breakTime(lastNtpSync, lastNtpSync_elements);
+              tmElements_t lastNtpSync_elements = {};
+              _epochToLocalTime(lastNtpSync, lastNtpSync_elements);
               if(currentTime.Hour-2 > lastNtpSync_elements.Hour){
                 // chargingSyncNTP = true;
                 #ifdef DEBUG
@@ -246,7 +255,7 @@ void Watchy::handleInput(){
       wakeupBit = 0;
       menuPageNumber = 1;   // reset menu page number when returning to watch face
       RTC.alarm(ALARM_2);   // reset the alarm flag in the RTC
-      RTC.read(currentTime);
+      _readLocalTime();
       showWatchFace(false);
       return;
     }
@@ -256,7 +265,7 @@ void Watchy::handleInput(){
         wakeupBit = 0;
         menuPageNumber = 1;   // reset menu page number when returning to watch face
         RTC.alarm(ALARM_2);   // reset the alarm flag in the RTC
-        RTC.read(currentTime);
+        _readLocalTime();
         showWatchFace(false);
         return;
       } 
@@ -286,7 +295,7 @@ void Watchy::_watchfaceInteractionHandler(){
     showMainMenu();
   } else if (wakeupBit & BACK_BTN_MASK){ // update watch face
     wakeupBit = 0;
-    RTC.read(currentTime);
+    _readLocalTime();
     showWatchFace(true);
   } else if(wakeupBit & TS_INT_PIN_MASK){
     wakeupBit = 0;
@@ -444,7 +453,8 @@ void Watchy::_deepSleep(){ //TODO: set all pins to inputs to save power??
   //adc_power_off();  //not necessary; no power draw difference
 
   #ifdef DEBUG_TIMING
-  Serial.println("Sleep: " + String(millis()));
+  Serial.print("Sleep: " + String(millis()));
+  Serial.println(" ================================");
   #endif //DEBUG_TIMING
 
   esp_deep_sleep_start();
@@ -455,7 +465,39 @@ void Watchy::_rtcConfig(){
   RTC.squareWave(SQWAVE_NONE); //disable square wave output
   RTC.setAlarm(ALM2_EVERY_MINUTE, 0, 0, 0, 0); //alarm wakes up Watchy every minute
   RTC.alarmInterrupt(ALARM_2, true); //enable alarm interrupt
-  RTC.read(currentTime);
+  _readLocalTime();
+}
+
+time_t Watchy::_readRtcUtcTime(){
+  tmElements_t utcTime;
+  RTC.read(utcTime);
+  return makeTime(utcTime);
+}
+
+bool Watchy::_epochToLocalTime(time_t utcTime, tmElements_t &localTime){
+  struct tm timeinfo;
+  if(localtime_r(&utcTime, &timeinfo) == nullptr){
+    #ifdef DEBUG
+    Serial.println("Failed to convert UTC time to local time");
+    #endif
+    return false;
+  }
+
+  localTime.Second = timeinfo.tm_sec;
+  localTime.Minute = timeinfo.tm_min;
+  localTime.Hour = timeinfo.tm_hour;
+  localTime.Wday = timeinfo.tm_wday + 1;
+  localTime.Day = timeinfo.tm_mday;
+  localTime.Month = timeinfo.tm_mon + 1;
+  localTime.Year = timeinfo.tm_year + 1900 - YEAR_OFFSET;
+  return true;
+}
+
+void Watchy::_readLocalTime(){
+  tmElements_t localTime;
+  if(_epochToLocalTime(_readRtcUtcTime(), localTime)){
+    currentTime = localTime;
+  }
 }
  
 String Watchy::syncInternetStuff(){
@@ -488,18 +530,18 @@ void Watchy::syncNtpTime(){
   lastNtpSyncSuccess = false;
   struct tm timeinfo;
 
-  configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, NTP_SERVER);  //get NTP Time
-  delay(4000); //delay 4 secods so configTime can finish recieving the time from the internet
-  getLocalTime(&timeinfo);
-  // convert NTP time into proper format
-  currentTime.Month = timeinfo.tm_mon + 1;// 0-11 based month so we have to add 1
-  currentTime.Day = timeinfo.tm_mday;
-  currentTime.Year = timeinfo.tm_year + 1900 - YEAR_OFFSET;//offset from 1970, since year is stored in uint8_t
-  currentTime.Hour = timeinfo.tm_hour;
-  currentTime.Minute = timeinfo.tm_min;
-  currentTime.Second = timeinfo.tm_sec;
-  lastNtpSync = makeTime(currentTime);
+  configTzTime(TIME_ZONE, NTP_SERVER);  //get UTC time and configure local timezone
+  delay(4000); //wait for configTzTime to receive the time from the internet
+  if(!getLocalTime(&timeinfo)){
+    #ifdef DEBUG
+    Serial.println("NTP time sync failed");
+    #endif
+    return;
+  }
+
+  time(&lastNtpSync);
   RTC.set(lastNtpSync);
+  _readLocalTime();
   lastNtpSyncSuccess = true;
   #ifdef DEBUG
   Serial.println("Time Synced and set"); //debug

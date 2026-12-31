@@ -73,9 +73,7 @@
 #define SET_MONTH 3
 #define SET_DAY 4
 #define YEAR_OFFSET 1970
-#define GMT_OFFSET_SEC -25200    //s, set time zone to PDT (UTC -7)
-                                // eg UTC +8 = 8 * 60 * 60 = 28800
-#define DAYLIGHT_OFFSET_SEC 0   // if observing Daylight saving time 3600 otherwise 0.
+#define TIME_ZONE "PST8PDT,M3.2.0/2,M11.1.0/2" // US Pacific time; adjust for your location
 #define NTP_SERVER "pool.ntp.org"
 
 //BLE OTA (unused)

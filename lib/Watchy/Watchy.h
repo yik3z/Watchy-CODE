@@ -99,6 +99,9 @@ class Watchy {
         bool _tpWithinBounds(int16_t minX, int16_t maxX, int16_t minY, int16_t maxY);
         bool _tpWithinSelectedMenuBox(uint8_t boxNumber);
         int32_t _tpWithinMenuBox();
+        time_t _readRtcUtcTime();
+        bool _epochToLocalTime(time_t utcTime, tmElements_t &localTime);
+        void _readLocalTime();
 
 
         // system functions

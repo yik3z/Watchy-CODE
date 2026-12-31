@@ -3,11 +3,14 @@
 ![Watchy](https://watchy.sqfmi.com/img/watchy_render.png)
 
 # To Do
-- update time sync to include daylight saving when required
 - fix google calendar API
+- replace fixed `delay(4000)` in `syncNtpTime()` with a callback using `sntp_set_time_sync_notification_cb()`
 - add documentation on pinouts (enameled wires especially)
 - add documentation on usage (touchscreen swipes, etc)
 - sync github readme with notion documentation
+- add a touch button for menu
+- shorten display update ("display.display(partialRefresh...")
+- (longer term) update display from low power co-processor instead
 
 # Features (Working, at least -ish)
 
@@ -136,7 +139,7 @@ In these cases, the watchface only shows (e.g.) `03:xx` instead of `03:14`. (Act
 - clone the repo
 - rename `sensitive_config-template.h` in `\lib\Watchy\` to `sensitive_config.h` and input your WiFi etc
 - change relevant settings in `config.h`. For example:
-    - `GMT_OFFSET_SEC` for NTP time sync
+    - `TIME_ZONE` for local time and daylight-saving rules
     - `INTERNET_SYNC_INTERVAL`
     - `NIGHT_HOURLY_TIME_UPDATE` (display updates once an hour)
     - `LOW_BATT_THRESHOLD` and `CRIT_BATT_THRESHOLD`

@@ -210,8 +210,7 @@ void Watchy::showStats(){
     display.println("Uptime:");
     //print time difference between currentTime and bootTime
     //there is a bug where there is an additional 1m1d added to the uptime
-    RTC.read(currentTime);
-    time_t currentTime_time = makeTime(currentTime);
+    time_t currentTime_time = _readRtcUtcTime();
     time_t uptime_time = currentTime_time - bootTime;
     tmElements_t uptime_elements;
     breakTime(uptime_time, uptime_elements);
@@ -227,8 +226,8 @@ void Watchy::showStats(){
     display.setCursor(5, 85);
     display.print("NTP:");
     //print last NTP sync time
-    tmElements_t lastNtpSync_elements;
-    breakTime(lastNtpSync, lastNtpSync_elements);
+    tmElements_t lastNtpSync_elements = {};
+    _epochToLocalTime(lastNtpSync, lastNtpSync_elements);
     if(lastNtpSync_elements.Hour < 10){
       display.print("0");
     }
@@ -625,7 +624,7 @@ void Watchy::setTime(){
     // TODO: convert to sleep-style app
     wakeupBit = 0;
     
-    RTC.read(currentTime);
+    _readLocalTime();
     int8_t minute = currentTime.Minute;
     int8_t hour = currentTime.Hour;
     int8_t day = currentTime.Day;
@@ -766,15 +765,16 @@ void Watchy::setTime(){
     }
 
     const time_t FUDGE(10);//fudge factor to allow for upload time, etc. (seconds, YMMV)
-    tmElements_t tm;
-    tm.Month = month;
-    tm.Day = day;
-    tm.Year = year + 2000 - YEAR_OFFSET;//offset from 1970, since year is stored in uint8_t
-    tm.Hour = hour;
-    tm.Minute = minute;
-    tm.Second = 0;
+    struct tm localTime = {};
+    localTime.tm_year = year + 100;
+    localTime.tm_mon = month - 1;
+    localTime.tm_mday = day;
+    localTime.tm_hour = hour;
+    localTime.tm_min = minute;
+    localTime.tm_sec = 0;
+    localTime.tm_isdst = -1;
 
-    time_t t = makeTime(tm) + FUDGE;
+    time_t t = mktime(&localTime) + FUDGE;
     RTC.set(t);
 
     showMainMenu();
