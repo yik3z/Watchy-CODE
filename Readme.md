@@ -9,7 +9,8 @@
 - add documentation on usage (touchscreen swipes, etc)
 - sync github readme with notion documentation
 - add a touch button for menu
-- shorten display update ("display.display(partialRefresh...")
+- ~~shorten display update ("display.display(partialRefresh...")~~ Can't be done; hardware limitation (it takes ~450ms to update the display). Watchy can't be put in deep sleep as the BUSY pin it waits for isn't interrupt supported on deep sleep (not an RTC pin). Maybe in future version put BUSY on an RTC interrupt pin. (Or maybe no need if updating display entirely from co-processor)
+- Change set time flashing -> just an  underline, as flashing doesn't work well on the display
 - (longer term) update display from low power co-processor instead
 
 # Features (Working, at least -ish)
@@ -80,6 +81,36 @@ In these cases, the watchface only shows (e.g.) `03:xx` instead of `03:14`. (Act
 - `fastmenu` **is not used anymore since the UI is much more responsive anyway.** No more waiting for timeouts - Watchy goes to sleep immediately :)~~`fast menu` used to force the code to wait for the timeout before entering sleep even when in an app. Changed it to only wait for the timeout when in the menu. Otherwise (i.e. in an app) enter sleep immediately~~ 
 - ~~CPU set to 80Mhz (in the hope of power saving)~~ 240MHz is actually faster (noticeable in the UI) so I'm keeping it to that. The CPU spends very little time awake anyway.
 
+#### Estimated Power Use
+
+These are rough estimates, not measurements of this board. Actual sleep current depends especially on the touchscreen and board leakage; measure current at the battery to get a reliable figure.
+
+**Deep sleep (display idle, waiting for the RTC):** `_deepSleep()` puts the ESP32 into deep sleep, sets the touchscreen to monitor mode, and hibernates the e-paper controller ([`Watchy.cpp`](lib/Watchy/Watchy.cpp), [`FT6336.h`](lib/Touchscreen/FT6336.h)). A rough component budget is:
+
+| Component | Assumed current |
+| --- | ---: |
+| ESP32 deep sleep (chip only) | ~10 µA |
+| FT6336U touchscreen in monitor mode | ~220 µA at 25 Hz (datasheet) |
+| ME6211 3.3 V regulator, if fitted | ~40 µA |
+| RTC | ~2–10 µA |
+| Hibernated e-paper module | ~1 µA equivalent |
+| Other board leakage | ~10–50 µA allowance |
+| **Estimated whole-board deep-sleep current** | **~0.28–0.33 mA** |
+
+That corresponds to about **6.8–7.9 mAh per day** in deep sleep; a midpoint assumption of 0.31 mA is about **7.4 mAh/day**. The 55 µA touchscreen standby figure listed for the module is a lower-power state; this firmware selects monitor mode, so the FT6336U datasheet's 220 µA figure at 25 Hz is used here.
+
+**Each partial minute update:** the partial-refresh loop is about 497 ms in the timing table above. The display driver light-sleeps while waiting for BUSY; the estimates below use about 40–100 ms of ESP32 normal-mode time and 400–460 ms of light sleep.
+
+| Consumer / phase | Estimate per update |
+| --- | ---: |
+| ESP32 normal mode (~68 mA) | ~0.76–1.89 µAh |
+| ESP32 light sleep (~0.8 mA) | ~0.09–0.10 µAh |
+| E-paper refresh (~4.5 mW for ~0.46 s) | ~0.16 µAh battery-equivalent |
+| **Update-related total** | **~1.0–2.2 µAh** (~4–8 µWh at 3.7 V) |
+
+With **1,440 updates/day** and hourly/night power saving disabled, the updates themselves add roughly **1.5–3.1 mAh/day**. Adding the estimated whole-board sleep baseline gives a broad total of **~8.3–11.0 mAh/day**; using the midpoint sleep assumption gives about **9–10.5 mAh/day**. These totals exclude Wi-Fi syncs, motor vibration, and time spent in menus/apps.
+
+The ESP32 and update timings are estimates based on the [ESP32-PICO-D4 datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-pico-d4_datasheet_en.pdf), the timing measurements above, and the display driver's [partial-refresh timing](lib/GxEPD2/src/epd/GxEPD2_154_D67.h) and [light-sleep wait](lib/GxEPD2/src/GxEPD2_EPD.cpp). Good Display lists 4.5 mW refresh power and 0.003 mW display standby power for the [GDEY0154D67-T03](https://www.good-display.com/product/258.html), whose touch controller is FT6336U. The [FT6336U datasheet](https://cdn-shop.adafruit.com/product-files/5826/FT6336U-DataSheet-V1.1.pdf) specifies 220 µA monitor current at 25 Hz and 55 µA standby current. The regulator, RTC, and board-leakage estimates are not measured here, so treat the daily range as a planning estimate rather than a battery-life guarantee.
 
 ### Misc Features
 - NTP time sync (set to sync every 3 days).
