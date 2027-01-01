@@ -91,6 +91,7 @@
 #define NIGHT_HOURS_END 6
 #define LOW_BATT_THRESHOLD 15
 #define CRIT_BATT_THRESHOLD 5
+#define TOUCHSCREEN_HIBERNATE_TEST // test lower touchscreen current; touch wake may be unavailable
 //#define USING_ACCELEROMETER   //whether the accelerometer gets initialised. DO NOT ENABLE
 
 #define BTN_DEBOUNCE_INTERVAL 50 //minimum time between buttonpresses (in ms) for it to be counted

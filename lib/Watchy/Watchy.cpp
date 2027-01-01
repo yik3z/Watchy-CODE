@@ -393,9 +393,17 @@ void Watchy::_deepSleep(){ //TODO: set all pins to inputs to save power??
   }
   if(!hourlyTimeUpdate){ // touchscreen isn't already hibernating
     #ifdef DEBUG_TOUCHSCREEN
+    #ifdef TOUCHSCREEN_HIBERNATE_TEST
+    Serial.println("Setting touchscreen to hibernate mode (test).");
+    #else
     Serial.println("Setting touchscreen to monitor mode.");
     #endif
+    #endif
+    #ifdef TOUCHSCREEN_HIBERNATE_TEST
+    ts.setPowerMode(FT6336_PWR_MODE_HIBERNATE);
+    #else
     ts.setPowerMode(FT6336_PWR_MODE_MONITOR); // set touchscreen to monitor (low power) mode 
+    #endif
   }
   #ifdef DEBUG_TIMING
   Serial.println("Hibernate Display: " + String(millis()));
@@ -406,8 +414,22 @@ void Watchy::_deepSleep(){ //TODO: set all pins to inputs to save power??
   //adc_power_off();  //not necessary; no power draw difference
 
   #ifdef DEBUG_TIMING
+  //temp added to debug touchscreen power mode
+  delay(5);  // Let the I2C write complete before reading it back.
+
+  #ifdef TOUCHSCREEN_HIBERNATE_TEST
+  Serial.println("FT6336 mode readback skipped to avoid waking the controller.");
+  #else
+  Serial.print("FT6336 power mode: 0x");
+  Serial.println(ts.getPowerMode(), HEX);
+  #endif
+  Serial.print("Touch interrupt GPIO34: ");
+  Serial.println(digitalRead(TS_INTERRUPT_PIN));
+
+  Serial.println("Entering deep sleep");
   Serial.print("Sleep: " + String(millis()));
   Serial.println(" ================================");
+  Serial.flush();
   #endif //DEBUG_TIMING
 
   esp_deep_sleep_start();

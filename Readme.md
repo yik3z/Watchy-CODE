@@ -4,6 +4,8 @@
 
 # To Do
 - fix google calendar API
+- solve mysterious 2.9mA power draw in deep sleep
+    - 2.13mA when touchscreen is in hibernate mode instead of monitor mode
 - replace fixed `delay(4000)` in `syncNtpTime()` with a callback using `sntp_set_time_sync_notification_cb()`
 - add documentation on pinouts (enameled wires especially)
 - add documentation on usage (touchscreen swipes, etc)
