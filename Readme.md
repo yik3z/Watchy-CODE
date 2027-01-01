@@ -6,12 +6,12 @@
 - fix google calendar API
 - solve mysterious 2.9mA power draw in deep sleep
     - 2.13mA when touchscreen is in hibernate mode instead of monitor mode
+    - unplug touchscreen ribbon cable and measure, repeat with display ribbon cable
 - replace fixed `delay(4000)` in `syncNtpTime()` with a callback using `sntp_set_time_sync_notification_cb()`
 - add documentation on pinouts (enameled wires especially)
 - add documentation on usage (touchscreen swipes, etc)
 - sync github readme with notion documentation
 - add a touch button for menu
-- ~~shorten display update ("display.display(partialRefresh...")~~ Can't be done; hardware limitation (it takes ~450ms to update the display). Watchy can't be put in deep sleep as the BUSY pin it waits for isn't interrupt supported on deep sleep (not an RTC pin). Maybe in future version put BUSY on an RTC interrupt pin. (Or maybe no need if updating display entirely from co-processor)
 - Change set time flashing -> just an  underline, as flashing doesn't work well on the display
 - (longer term) update display from low power co-processor instead
 
@@ -135,6 +135,10 @@ The ESP32 and update timings are estimates based on the [ESP32-PICO-D4 datasheet
 - ~~trying to configure the BMA423 properly, for low power~~ I think I'll just leave it uninitialised as I don't have any use for it now
 - (not working)RTC temperature sensor is messed up; shows 45 - 49dec C (I have a hardware issue with it so I've stopped working on temperature.). This is probably why my RTC drifts...~~Substituted with BMA423 temperature sensor (yes, the IMU has a temp sensor) but temp is still a bit off (34 ish dec C) ~~ (Update: Disabled the BMA423 sensor.) Maybe I should get the temperatre from the screen lol...
 - weather is disabled. I don't use it so I didn't spend a lot of time developing it. It may or may not work.
+
+## Scrapped Features
+- ~~shorten display update ("display.display(partialRefresh..."))~~ Can't be done; hardware limitation (it takes ~450ms to update the display). Watchy can't be put in deep sleep as the BUSY pin it waits for isn't interrupt supported on deep sleep (not an RTC pin). Maybe in future version put BUSY on an RTC interrupt pin. (Or maybe no need if updating display entirely from co-processor)
+- pixel shift the display every few mins to redice burn in - burn in not a concern as long as full refreshes done periodically.
 
 
 ## Other Changes
