@@ -22,3 +22,7 @@ Google script to allow the calendar to be shared with the Watchy over a HTTPS qu
 
 Excel spreadheet of the Look Up Table (LUT) that is used to get the battery percentage from the voltage. Seems to be reasonably accurate.
 
+## StorageMode
+
+Upload [StorageMode.ino](StorageMode/StorageMode.ino) to refresh the display white, hibernate the display and touchscreen, and put the ESP32 into deep sleep without wake sources. Reset or power-cycle the watch to wake it.
+

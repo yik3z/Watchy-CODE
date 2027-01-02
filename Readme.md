@@ -7,6 +7,8 @@
 - solve mysterious 2.9mA power draw in deep sleep
     - 2.13mA when touchscreen is in hibernate mode instead of monitor mode
     - unplug touchscreen ribbon cable and measure, repeat with display ribbon cable
+    - go through PCB and look for poor connections
+    - download touchscreen PCB schematic from JLCPCB and check wiring again (schematic isn't on laptop)
 - replace fixed `delay(4000)` in `syncNtpTime()` with a callback using `sntp_set_time_sync_notification_cb()`
 - add documentation on pinouts (enameled wires especially)
 - add documentation on usage (touchscreen swipes, etc)
@@ -83,36 +85,47 @@ In these cases, the watchface only shows (e.g.) `03:xx` instead of `03:14`. (Act
 - `fastmenu` **is not used anymore since the UI is much more responsive anyway.** No more waiting for timeouts - Watchy goes to sleep immediately :)~~`fast menu` used to force the code to wait for the timeout before entering sleep even when in an app. Changed it to only wait for the timeout when in the menu. Otherwise (i.e. in an app) enter sleep immediately~~ 
 - ~~CPU set to 80Mhz (in the hope of power saving)~~ 240MHz is actually faster (noticeable in the UI) so I'm keeping it to that. The CPU spends very little time awake anyway.
 
-#### Estimated Power Use
+#### Estimated and Measured Power Use
 
-These are rough estimates, not measurements of this board. Actual sleep current depends especially on the touchscreen and board leakage; measure current at the battery to get a reliable figure.
+The following are whole-watch battery-current readings, not isolated measurements of individual components. All reported 2.x mA values are the average current during the deep-sleep interval between wakeups; the visibly higher wake/update current was excluded.
 
-**Deep sleep (display idle, waiting for the RTC):** `_deepSleep()` puts the ESP32 into deep sleep, sets the touchscreen to monitor mode, and hibernates the e-paper controller ([`Watchy.cpp`](lib/Watchy/Watchy.cpp), [`FT6336.h`](lib/Touchscreen/FT6336.h)). A rough component budget is:
+| Test condition | Reported current | Notes |
+| --- | ---: | --- |
+| Full Watchy firmware; touchscreen in monitor mode | ~2.9 mA | Average between minute wakeups; wake/update peaks excluded |
+| Full Watchy firmware; touchscreen hibernate requested | ~2.13 mA | Average between minute wakeups; wake/update peaks excluded |
+| [Standalone test sketch](others/DeepSleepCurrentTest/DeepSleepCurrentTest.ino), stage 3; touchscreen and e-paper hibernate commands sent | ~2.13 mA | No wake sources enabled; RTC remains powered |
+| Whole-watch active mode | Not measured | The FT6336U module's specified operating current is 4.32 mA; this is not a whole-watch measurement |
 
-| Component | Assumed current |
+Switching from monitor to hibernate coincided with a reduction of about **0.77 mA**. This is a whole-board difference and does not isolate touchscreen current. The standalone stage-3 test reproducing 2.13 mA indicates the high reading is not explained by the full watchface/update loop, though the test does not independently verify that the touch and e-paper controllers accepted their sleep commands.
+
+The firmware logs reached the deep-sleep entry path: an example reported wake reason 2, display drawing ending at 644 ms, FT6336U power-mode readback `0x1` while set to monitor mode, GPIO34 low, and then “Entering deep sleep.” This confirms the monitor-mode register readback and that the code reached the sleep call; it does not confirm the later hibernate-mode state or identify the source of the residual current.
+
+The current measured at sleep is much higher than this component-only theoretical budget:
+
+| Component | Nominal estimate |
 | --- | ---: |
 | ESP32 deep sleep (chip only) | ~10 µA |
-| FT6336U touchscreen in monitor mode | ~220 µA at 25 Hz (datasheet) |
+| FT6336U monitor mode | 220 µA at 25 Hz (datasheet) |
 | ME6211 3.3 V regulator, if fitted | ~40 µA |
 | RTC | ~2–10 µA |
 | Hibernated e-paper module | ~1 µA equivalent |
-| Other board leakage | ~10–50 µA allowance |
-| **Estimated whole-board deep-sleep current** | **~0.28–0.33 mA** |
+| Other board leakage allowance | ~10–50 µA |
+| **Estimated total from these components** | **~0.28–0.33 mA** |
 
-That corresponds to about **6.8–7.9 mAh per day** in deep sleep; a midpoint assumption of 0.31 mA is about **7.4 mAh/day**. The 55 µA touchscreen standby figure listed for the module is a lower-power state; this firmware selects monitor mode, so the FT6336U datasheet's 220 µA figure at 25 Hz is used here.
+This is not a measured Watchy current and does not explain the reported **2.13–2.9 mA**. The cause of the excess current remains unknown.
 
-**Each partial minute update:** the partial-refresh loop is about 497 ms in the timing table above. The display driver light-sleeps while waiting for BUSY; the estimates below use about 40–100 ms of ESP32 normal-mode time and 400–460 ms of light sleep.
+For a watch updating every minute with hourly/night power saving disabled, the earlier timing-based estimate for update activity is **~1.0–2.2 µAh per update**, or **~1.5–3.1 mAh/day** for 1,440 updates. Since wake/update peaks are excluded from the measured sleep baseline, adding that estimate gives approximately:
 
-| Consumer / phase | Estimate per update |
-| --- | ---: |
-| ESP32 normal mode (~68 mA) | ~0.76–1.89 µAh |
-| ESP32 light sleep (~0.8 mA) | ~0.09–0.10 µAh |
-| E-paper refresh (~4.5 mW for ~0.46 s) | ~0.16 µAh battery-equivalent |
-| **Update-related total** | **~1.0–2.2 µAh** (~4–8 µWh at 3.7 V) |
+| Sleep baseline | Baseline per day | Estimated total including minute updates |
+| --- | ---: | ---: |
+| 2.13 mA (touchscreen hibernate requested) | ~51.1 mAh/day | ~52.6–54.2 mAh/day |
+| 2.9 mA (touchscreen in monitor mode) | ~69.6 mAh/day | ~71.1–72.7 mAh/day |
 
-With **1,440 updates/day** and hourly/night power saving disabled, the updates themselves add roughly **1.5–3.1 mAh/day**. Adding the estimated whole-board sleep baseline gives a broad total of **~8.3–11.0 mAh/day**; using the midpoint sleep assumption gives about **9–10.5 mAh/day**. These totals exclude Wi-Fi syncs, motor vibration, and time spent in menus/apps.
+These are extrapolations, not full-day battery measurements; update energy remains an estimate and the totals exclude Wi-Fi, motor vibration, and time in menus/apps.
 
-The ESP32 and update timings are estimates based on the [ESP32-PICO-D4 datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-pico-d4_datasheet_en.pdf), the timing measurements above, and the display driver's [partial-refresh timing](lib/GxEPD2/src/epd/GxEPD2_154_D67.h) and [light-sleep wait](lib/GxEPD2/src/GxEPD2_EPD.cpp). Good Display lists 4.5 mW refresh power and 0.003 mW display standby power for the [GDEY0154D67-T03](https://www.good-display.com/product/258.html), whose touch controller is FT6336U. The [FT6336U datasheet](https://cdn-shop.adafruit.com/product-files/5826/FT6336U-DataSheet-V1.1.pdf) specifies 220 µA monitor current at 25 Hz and 55 µA standby current. The regulator, RTC, and board-leakage estimates are not measured here, so treat the daily range as a planning estimate rather than a battery-life guarantee.
+The partial-refresh loop is about 497 ms in the timing table above. The display driver light-sleeps while waiting for BUSY; the update estimate assumes about 40–100 ms of ESP32 normal-mode time and 400–460 ms of light sleep. The ESP32 estimates use the [ESP32-PICO-D4 datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-pico-d4_datasheet_en.pdf) and the timing measurements above; the display timing and wait behavior are in [`GxEPD2_154_D67.h`](lib/GxEPD2/src/epd/GxEPD2_154_D67.h) and [`GxEPD2_EPD.cpp`](lib/GxEPD2/src/GxEPD2_EPD.cpp). Good Display lists 4.5 mW refresh power and 0.003 mW display standby power for the [GDEY0154D67-T03](https://www.good-display.com/product/258.html). The [FT6336U datasheet](https://cdn-shop.adafruit.com/product-files/5826/FT6336U-DataSheet-V1.1.pdf) specifies 220 µA monitor current at 25 Hz; Good Display lists 55 µA touchscreen standby current and 4.32 mA operating current for the module.
+
+Other troubleshooting findings: the Watchy firmware's `checkChargingStatus()` call is commented out and `chargingFlag` is set to `normalBatt`, so charging detection does not currently select a different sleep mode. The added SN74LVC1G04 touchscreen-interrupt inverter and its input level while the FT6336U is hibernated have not been ruled out as a source of extra current.
 
 ### Misc Features
 - NTP time sync (set to sync every 3 days).
@@ -155,6 +168,16 @@ The ESP32 and update timings are estimates based on the [ESP32-PICO-D4 datasheet
 - put Watchy into lightsleep while waiting for screen to update. Use interrupt from display's `BUSY` pin to resume.
 - touchscreen hehe
 - maybe improve RTC accuracy by changing PPM (?) (or I might just buy a new RTC chip and resolder)
+
+## Hardware Notes
+
+### Hand-soldered wires
+
+Fine enameled wires were hand-soldered for the touchscreen interrupt, power, ground, and I2C connections (SDA and SCL). These connections are fragile.
+
+The charging-sense wire from ESP32 GPIO35 has come off and has been removed. Its connection on the charging-IC side is unknown, so GPIO35 is currently unconnected and may float. Do not rely on charging-status detection unless the signal path is traced and repaired.
+
+In the current firmware, the `checkChargingStatus()` call is commented out and `chargingFlag` is set to `normalBatt`, so the floating pin is not currently read during normal operation. If charging detection is re-enabled without reconnecting a defined signal, its ADC reading may be arbitrary and can falsely indicate charging, AC power, or normal battery operation.
 
 # Bugs
 - Anything that depends on the BMA423 will crash (I have since de-initialised it.)
